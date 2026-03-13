@@ -13,7 +13,6 @@ if _parent_dir not in sys.path:
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
@@ -25,7 +24,6 @@ import traceback
 import matplotlib
 matplotlib.use('Agg')  # Non-interactive backend
 import matplotlib.pyplot as plt
-from mangum import Mangum
 
 # Import from local module (절대 import로 변경)
 from api.fitter import FSumFitter
@@ -37,26 +35,19 @@ allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "")
 if allowed_origins_env:
     allowed_origins = [origin.strip() for origin in allowed_origins_env.split(",") if origin.strip()]
 else:
-    # 기본값: 로컬 개발 환경 및 Vercel 배포
-    # FastAPI는 와일드카드를 직접 지원하지 않으므로 모든 도메인 허용으로 설정
     allowed_origins = [
         "http://localhost:3000",
         "http://localhost:5173",
+        "http://localhost:3001",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3001",
+        "http://127.0.0.1:5173",
     ]
-    # Vercel URL 자동 감지
-    vercel_url = os.getenv("VERCEL_URL")
-    if vercel_url:
-        allowed_origins.append(f"https://{vercel_url}")
-    
-    # 모든 도메인 허용 (개발 단계)
-    # allow_credentials와 함께 사용할 수 없으므로 False로 설정
-    if "*" not in allowed_origins:
-        allowed_origins = ["*"]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins if allowed_origins != ["*"] else ["*"],
-    allow_credentials=False if "*" in allowed_origins else True,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -78,9 +69,6 @@ for path in _possible_dist_paths:
         break
 if dist_path is None:
     dist_path = os.path.join(_working_dir, "dist")  # 기본값
-
-# 임시 파일 저장 디렉토리
-TEMP_DIR = tempfile.mkdtemp(prefix="fsum_fitting_")
 
 class InitialValues(BaseModel):
     Eg: float = 2.62  # eV
@@ -333,9 +321,7 @@ async def analyze_data(request: AnalyzeRequest):
         
         # 결과 파일 생성 (메모리에서)
         # 1. CSV
-        # save_results는 파일로 저장함. 내용을 캡처하거나 별도 로직 구현 필요.
-        # fitter.save_results를 수정하는 대신, 여기서 직접 CSV 문자열을 생성하거나
-        # 임시 파일에 저장 후 읽어서 리턴. Vercel /tmp는 쓰기 가능.
+        # save_results는 파일로 저장하므로 임시 디렉토리에 저장한 뒤 내용을 읽어 반환한다.
         
         with tempfile.TemporaryDirectory() as tmpdirname:
             # results['name'] 확인
@@ -409,33 +395,14 @@ async def analyze_data(request: AnalyzeRequest):
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "mode": "container"}
+    return {"status": "ok"}
 
 # 정적 파일 서빙 (모든 API 엔드포인트 정의 후 마운트)
-print(f"🔍 Searching for dist folder...")
-print(f"   Base dir: {_base_dir}")
-print(f"   Working dir: {_working_dir}")
-print(f"   Checking possible paths:")
-for path in _possible_dist_paths:
-    exists = os.path.exists(path)
-    is_dir = os.path.isdir(path) if exists else False
-    print(f"   - {path}: exists={exists}, is_dir={is_dir}")
-
 if os.path.exists(dist_path) and os.path.isdir(dist_path):
-    # dist 폴더 내용 확인
-    dist_contents = os.listdir(dist_path) if os.path.exists(dist_path) else []
-    print(f"✅ Static files mounted from: {dist_path}")
-    print(f"   Dist folder contains: {dist_contents[:10]}... (showing first 10 items)")
+    print(f"Static files mounted from: {dist_path}")
     app.mount("/", StaticFiles(directory=dist_path, html=True), name="static")
-    # API 엔드포인트(/api/*)가 먼저 정의되었으므로 우선순위를 가짐
 else:
-    print(f"⚠️  dist folder not found!")
-    print(f"   Final dist_path: {dist_path}")
-    print(f"   Working dir contents: {os.listdir(_working_dir) if os.path.exists(_working_dir) else 'N/A'}")
-    print(f"   Base dir contents: {os.listdir(_base_dir) if os.path.exists(_base_dir) else 'N/A'}")
-
-# Serverless function handler (Vercel 등에서 사용 시)
-handler = Mangum(app, lifespan="off")
+    print(f"Warning: dist folder not found at {dist_path}")
 
 # Local development support
 if __name__ == "__main__":

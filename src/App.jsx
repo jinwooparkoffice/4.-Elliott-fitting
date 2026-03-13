@@ -8,9 +8,19 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
 
 // 비밀번호 설정 (환경 변수 또는 기본값)
 const SITE_PASSWORD = import.meta.env.VITE_SITE_PASSWORD || 'password'
+const IS_LOCALHOST = typeof window !== 'undefined' && ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
+const BACKEND_START_GUIDE = [
+  '전체 실행:',
+  '- Windows: pnpm run dev:all',
+  '- macOS: pnpm run dev:all:mac',
+  '',
+  '백엔드만 실행:',
+  '- Windows: pnpm run dev:backend',
+  '- macOS: pnpm run dev:backend:mac',
+].join('\n')
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isAuthenticated, setIsAuthenticated] = useState(IS_LOCALHOST)
   const [password, setPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
 
@@ -25,6 +35,11 @@ function App() {
 
   // 컴포넌트 마운트 시 sessionStorage에서 인증 상태 확인 (브라우저 탭 닫으면 만료)
   useEffect(() => {
+    if (IS_LOCALHOST) {
+      setIsAuthenticated(true)
+      return
+    }
+
     const authStatus = sessionStorage.getItem('site_authenticated')
     if (authStatus === 'true') {
       setIsAuthenticated(true)
@@ -125,7 +140,7 @@ function App() {
       let errorMessage = '파일 업로드 중 오류가 발생했습니다.'
 
       if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
-        errorMessage = '백엔드 서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인하세요.\n\n터미널에서 다음 명령어로 백엔드 서버를 실행하세요:\npython3 api/index.py'
+        errorMessage = `백엔드 서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인하세요.\n\n${BACKEND_START_GUIDE}`
       } else if (err.response?.data?.detail) {
         errorMessage = err.response.data.detail
       } else if (err.message) {
@@ -216,7 +231,7 @@ function App() {
       let errorMessage = '분석 중 오류가 발생했습니다.'
 
       if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
-        errorMessage = '백엔드 서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인하세요.\n\n터미널에서 다음 명령어로 백엔드 서버를 실행하세요:\npython3 api/index.py'
+        errorMessage = `백엔드 서버에 연결할 수 없습니다. 백엔드 서버가 실행 중인지 확인하세요.\n\n${BACKEND_START_GUIDE}`
       } else if (err.response?.data?.detail) {
         errorMessage = err.response.data.detail
       } else if (err.message) {
